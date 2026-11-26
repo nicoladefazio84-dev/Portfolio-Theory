@@ -1,0 +1,117 @@
+# =============================================================================
+#  PARAMETRI DEL MODELLO: TEORIA DEL PORTAFOGLIO CON SOLI TITOLI RISCHIOSI
+#  Unico punto in cui cambiare le ipotesi. Ogni valore e' un INPUT del modello:
+#  rendimenti attesi, volatilita' e correlazioni vengono STIMATI dai dati in /dati.
+#  Qualsiasi chiave si puo' sovrascrivere da riga di comando, es.:
+#     python main.py --set stime.base_rendimento=r60 --set vincoli.vendite_allo_scoperto=false
+# =============================================================================
+
+[simulazione]
+seme = 20261126             # seme del generatore casuale (riproducibilita')
+cartella_output = "output"
+mostra_grafici = false
+dpi = 150
+
+[dati]
+file_anagrafica = "dati/fondi_anagrafica.csv"   # fotografia Morningstar (rendimenti, volatilita', costi)
+file_prezzi = "dati/fondi_prezzi.csv"           # ln(prezzo alla data / prezzo all'ultima data)
+
+# -----------------------------------------------------------------------------
+#  UNIVERSO DI INVESTIMENTO: soli titoli (fondi) rischiosi
+# -----------------------------------------------------------------------------
+[universo]
+# Fondi Allianz Global Investors di classi diverse, tutti con storico completo 2016-2026.
+# Si possono sostituire con qualsiasi ISIN presente in dati/fondi_anagrafica.csv.
+isin = [
+  "LU0933100637",   # Azionari USA (Best Styles US Equity)
+  "LU0178439310",   # Azionari Area Euro (Best Styles Euroland Equity)
+  "LU0293313671",   # Azionari Paesi Emergenti (High Dividend Emerging Markets)
+  "LU0348753244",   # Azionari Giappone, coperto in EUR (Japan Equity)
+  "LU0542500375",   # Materie prime (Dynamic Commodities)
+  "LU1145633407",   # Obbligazionari Corporate EUR (Euro Credit SRI)
+  "LU0482909909",   # Obbligazionari High Yield EUR (Euro High Yield Bond)
+  "IT0000384062",   # Obbligazionari Governativi Globali (Reddito Globale)
+]
+# Nomi brevi per tabelle e grafici (stesso ordine degli ISIN). Lista vuota = nomi automatici.
+etichette = ["Az. USA", "Az. Euro", "Az. Emergenti", "Az. Giappone", "Materie prime",
+             "Obbl. Corporate", "Obbl. High Yield", "Obbl. Governativi"]
+# I fondi quasi privi di rischio (es. monetari) non sono "titoli rischiosi": esclusi sotto questa volatilita'.
+volatilita_minima = 0.01
+
+# -----------------------------------------------------------------------------
+#  STIMA DEI PARAMETRI (mu, sigma, Sigma)
+# -----------------------------------------------------------------------------
+[stime]
+# Rendimento atteso: rendimento annualizzato passato a 3 ("r36"), 5 ("r60") o 10 anni ("r120"),
+# oppure "serie" = calcolato dallo storico dei prezzi del dataset.
+base_rendimento = "r120"
+# I rendimenti annualizzati Morningstar sono composti (geometrici). La teoria usa la media
+# aritmetica E[R]: con rendimenti log-normali  E[R] ~ g + sigma^2 / 2.
+converti_in_media_aritmetica = true
+# Volatilita': "morningstar" (dev. standard a 3 anni su 36 rendimenti mensili) o "serie".
+fonte_volatilita = "morningstar"
+# Matrice di covarianza: "campionaria" (correlazioni stimate dallo storico) oppure
+# "indice_singolo" (modello di mercato: Sigma = beta beta' sigma_M^2 + diag(sigma_eps^2)).
+modello_covarianza = "campionaria"
+periodi_per_anno = 12       # le variazioni di prezzo sono riportate a frequenza mensile
+
+[mercato]
+# Proxy del mercato per beta e rischio sistematico: un ISIN (fondo azionario globale)
+# oppure "equiponderato" (portafoglio con pesi uguali sull'universo).
+proxy = "LU2696130686"      # Allianz Best Styles Global Equity
+etichetta_proxy = "Mercato (Az. Globale)"
+
+# -----------------------------------------------------------------------------
+#  VINCOLI E OTTIMIZZAZIONE
+# -----------------------------------------------------------------------------
+[vincoli]
+vendite_allo_scoperto = true   # true: pesi di segno qualsiasi (formule chiuse); false: long-only
+peso_minimo = -1.0             # limiti dei pesi nelle simulazioni con vendite allo scoperto
+peso_massimo = 2.0
+
+[frontiera]
+punti = 60                     # punti calcolati lungo la frontiera
+estensione_rendimenti = 0.5    # quanto oltre il rendimento massimo spingere la frontiera libera (quota)
+rendimento_obiettivo = "auto"  # mu_0 per il problema "rendimento fissato"; "auto" = media dei rendimenti
+volatilita_obiettivo = "auto"  # sigma_0 per il problema "rischio fissato"; "auto" = 1,5 x sigma del GMV
+tolleranza_ottimizzatore = 1e-12
+
+# =============================================================================
+#  PARAMETRI DELLE SINGOLE ANALISI
+# =============================================================================
+[presentazione]
+percentile_basso = 0.05
+percentile_alto = 0.95
+
+[fase2]
+# Coppia di fondi per l'analisi a due titoli (indici nella lista dell'universo, da 0).
+coppia = [0, 4]                # Az. USA e Materie prime (correlazione bassa: minimo interno)
+griglia_pesi = 101             # w = 0, 0.01, ..., 1
+correlazioni_confronto = [1.0, 0.5, 0.0, -0.5, -1.0]
+
+[fase3]
+n_portafogli_casuali = 20000
+variazione_correlazioni = 0.2  # sensibilita': correlazioni stimate +/- questo valore
+
+[fase4]
+# Diversificazione del rischio specifico: portafogli equiponderati di n fondi estratti
+# a caso da un universo ampio (tutti i fondi della macro-categoria con storico completo).
+categoria_universo_ampio = "Azionari"
+dimensioni = [1, 2, 3, 5, 8, 10, 15, 20, 30, 40, 50]
+estrazioni_per_dimensione = 2000
+
+# =============================================================================
+#  ESERCIZI DELLA DISPENSA (dati di verifica: il modello deve riprodurne i risultati)
+# =============================================================================
+[esercizi]
+prezzi_es1 = [100.0, 103.0, 101.0, 106.0, 108.0, 107.0, 112.0]
+mu_due = [0.08, 0.14]          # esercizi 2-4
+sigma_due = [0.10, 0.20]
+rho_due = 0.30
+mu_tre = [0.06, 0.10, 0.15]    # esercizi 5, 7, 12, 17, 18
+sigma_tre = [[0.0100, 0.0060, 0.0040], [0.0060, 0.0225, 0.0090], [0.0040, 0.0090, 0.0400]]
+pesi_es5 = [0.4, 0.3, 0.3]
+mu0_es17 = 0.10
+sigma0_es18 = 0.12
+titolo_es10 = [0.02, 0.04, -0.01, 0.03, 0.05, -0.02, 0.01, 0.06]
+mercato_es10 = [0.01, 0.03, 0.0, 0.02, 0.04, -0.01, 0.02, 0.05]
